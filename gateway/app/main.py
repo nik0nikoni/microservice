@@ -172,42 +172,9 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 
 @app.get("/", include_in_schema=False)
-@app.get("/", False)
 
 def root():
     return RedirectResponse("/ui/")
 
 
 app.mount("/ui", StaticFiles(directory=STATIC_DIR, html=True), name="ui")
-
-
-
-class A:
-    def show(self):
-        print("a")
-class C(A):
-    def show(self):
-        print("c")
-        super().show()
-class B(A):
-    def show(self):
-        print("b")
-        super().show()
-
-class D(C,B):
-    def show(self):
-        print("d")
-        super().show()
-    # def show(self):
-    #     print("d")
-
-
-d = D()
-d.show()
-print(D.__mro__)
-
-
-
-
-names = {'name': 'Serghei', 'surname': 'topal', 'age': '23'}
-names['second_name'] = names.pop('surname')

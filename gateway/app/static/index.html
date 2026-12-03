@@ -88,7 +88,6 @@
   .row input { margin: 0; }
   ul { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
   li { padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--space-2); display: flex; justify-content: space-between; gap: var(--space-2); align-items: center; background: var(--surface); }
-  li.task { align-items: flex-start; }
   li.note { flex-direction: column; align-items: flex-start; gap: 2px; cursor: pointer; }
   li.note.unread { border-left: 3px solid var(--accent); background: var(--accent-soft); }
   .muted { color: var(--muted); font-size: 13px; }
@@ -153,6 +152,36 @@
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .chips > li.chip { margin: 0; padding: 3px 4px 3px 10px; border-radius: 999px; gap: 6px; font-size: 13px; background: var(--surface-2); }
   .chips > li.chip.me { border-color: var(--accent); }
+
+  /* ---- Доска задач ---- */
+  .board-card { min-width: 0; }
+  .empty-block { display: flex; border: 1px dashed var(--border); border-radius: var(--radius); }
+  .task-form { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
+  .task-form input { flex: 1 1 220px; margin: 0; min-width: 0; }
+  .task-form select { flex: 0 1 190px; min-width: 0; }
+  .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
+  @media (max-width: 700px) { .board { grid-template-columns: 1fr; } }
+  .col { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-2); min-width: 0; }
+  .col-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: 2px 2px var(--space-2); }
+  .col-list { margin: 0; }
+  .col-list > li { margin-bottom: var(--space-2); }
+  .col-list > li:last-child { margin-bottom: 0; }
+  .col-list > li.empty { padding: var(--space-4) var(--space-2); }
+  .status { font-weight: 600; }
+  .status-todo { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .status-in_progress { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+  .status-done { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+  .task-card { flex-direction: column; align-items: stretch; gap: 6px; box-shadow: var(--shadow-sm); border-left-width: 3px; }
+  .col[data-status="todo"] .task-card { border-left-color: var(--accent); }
+  .col[data-status="in_progress"] .task-card { border-left-color: var(--warn); }
+  .col[data-status="done"] .task-card { border-left-color: var(--ok); }
+  .col[data-status="done"] .task-title { text-decoration: line-through; color: var(--muted); }
+  .task-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); }
+  .task-title { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+  .task-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); }
+  .task-card select { width: 100%; padding: 5px 8px; font-size: 13px; }
+  button.icon-btn { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: transparent; border-color: transparent; color: var(--muted); }
+  button.icon-btn:hover { background: var(--err-soft); border-color: transparent; color: var(--err); }
 </style>
 </head>
 <body>
@@ -225,18 +254,27 @@
       </div>
     </aside>
 
-    <div class="card">
-      <h2 id="tasksTitle">Tasks</h2>
-      <div id="noProject" class="muted">Select or create a project.</div>
-      <div id="projectPane" class="hidden">
-        <ul id="tasks"></ul>
-        <div class="row" style="margin-bottom:16px">
-          <input id="taskTitle" placeholder="Task title">
-          <input id="taskAssignee" placeholder="Assignee id" style="max-width:110px">
-          <button onclick="createTask()">Add</button>
-        </div>
+    <section class="card board-card">
+      <div class="card-head">
+        <h2 id="tasksTitle">Задачи</h2>
+        <span id="taskCount" class="badge"></span>
       </div>
-    </div>
+      <div id="noProject" class="empty empty-block">
+        <span class="empty-icon" aria-hidden="true">🗂️</span>
+        <b>Выберите проект</b>
+        <span>или создайте новый в списке проектов.</span>
+      </div>
+      <div id="projectPane" class="hidden">
+        <form class="task-form" onsubmit="event.preventDefault(); createTask();">
+          <label for="taskTitle" class="sr-only">Название задачи</label>
+          <input id="taskTitle" placeholder="Что нужно сделать?" maxlength="200" autocomplete="off">
+          <label for="taskAssignee" class="sr-only">Исполнитель</label>
+          <select id="taskAssignee"><option value="">Без исполнителя</option></select>
+          <button id="taskBtn" type="submit">Добавить задачу</button>
+        </form>
+        <div id="board" class="board"></div>
+      </div>
+    </section>
 
     <div class="card">
       <h2>Notifications</h2>
@@ -406,8 +444,20 @@ const selectProject = guard(async (id) => {
 // ---- Участники ----
 const ROLE_LABELS = { owner: "владелец", member: "участник" };
 
+const memberLabel = (id) => `ID ${Number(id)}${id === state.user.id ? " (вы)" : ""}`;
+
+// Список исполнителей в форме задачи = участники проекта
+function fillAssigneeSelect(list) {
+  const sel = $("taskAssignee");
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">Без исполнителя</option>' +
+    list.map((m) => `<option value="${Number(m.user_id)}">${esc(memberLabel(m.user_id))}</option>`).join("");
+  if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+}
+
 const loadMembers = guard(async () => {
   const list = await api(`/api/projects/${state.projectId}/members`);
+  fillAssigneeSelect(list);
   $("memberCount").textContent = list.length || "";
   $("members").innerHTML = list.map((m) => {
     const me = m.user_id === state.user.id;
@@ -430,40 +480,78 @@ const addMember = guard(async () => {
 });
 
 // ---- Задачи ----
+// Цвет статуса всегда дублируется текстом и значком
+const STATUS_META = {
+  todo: { label: "К выполнению", icon: "○" },
+  in_progress: { label: "В работе", icon: "◐" },
+  done: { label: "Готово", icon: "✓" },
+};
+const TRASH_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+
+function taskCard(t) {
+  const id = Number(t.id);
+  const options = STATUSES.map((s) =>
+    `<option value="${s}" ${s === t.status ? "selected" : ""}>${STATUS_META[s].icon} ${STATUS_META[s].label}</option>`).join("");
+  return `<li class="task-card">
+    <div class="task-top">
+      <span class="task-title">${esc(t.title)}</span>
+      <button type="button" class="icon-btn" title="Удалить задачу" aria-label="Удалить задачу «${esc(t.title)}»" onclick="deleteTask(${id}, this)">${TRASH_ICON}</button>
+    </div>
+    <div class="task-meta">
+      <span>#${id}</span>
+      <span>👤 ${t.assignee_id ? esc(memberLabel(t.assignee_id)) : "не назначена"}</span>
+    </div>
+    <label class="sr-only" for="status-${id}">Статус задачи «${esc(t.title)}»</label>
+    <select id="status-${id}" onchange="setStatus(${id}, this.value, this)">${options}</select>
+  </li>`;
+}
+
 const loadTasks = guard(async () => {
   const list = await api(`/api/tasks?project_id=${state.projectId}`);
-  $("tasks").innerHTML = list.map((t) =>
-    `<li class="task">
-       <div><b>${esc(t.title)}</b> <span class="muted">#${t.id}${t.assignee_id ? " · assignee " + t.assignee_id : ""}</span></div>
-       <div class="row">
-         <select onchange="setStatus(${t.id}, this.value)">
-           ${STATUSES.map((s) => `<option ${s === t.status ? "selected" : ""}>${s}</option>`).join("")}
-         </select>
-         <button class="ghost" onclick="deleteTask(${t.id})">✕</button>
-       </div>
-     </li>`).join("") || '<li class="muted">No tasks yet</li>';
+  $("taskCount").textContent = list.length || "";
+  $("board").innerHTML = STATUSES.map((s) => {
+    const items = list.filter((t) => t.status === s);
+    return `<section class="col" data-status="${s}" aria-label="${STATUS_META[s].label}">
+      <div class="col-head">
+        <span class="badge status status-${s}">${STATUS_META[s].icon} ${STATUS_META[s].label}</span>
+        <span class="muted">${items.length}</span>
+      </div>
+      <ul class="col-list">${items.map(taskCard).join("") || '<li class="empty">Нет задач</li>'}</ul>
+    </section>`;
+  }).join("");
 });
 
 const createTask = guard(async () => {
   const title = $("taskTitle").value.trim();
-  if (!title) return;
+  if (!title) { $("taskTitle").focus(); return; }
   const body = { project_id: state.projectId, title };
   const assignee = Number($("taskAssignee").value);
   if (assignee) body.assignee_id = assignee;
-  await api("/api/tasks", "POST", body);
-  $("taskTitle").value = "";
-  $("taskAssignee").value = "";
-  await loadTasks();
+  await busy($("taskBtn"), async () => {
+    await api("/api/tasks", "POST", body);
+    $("taskTitle").value = "";
+    $("taskAssignee").value = "";
+    toast("Задача добавлена", true);
+    await loadTasks();
+  });
 });
 
-const setStatus = guard(async (id, status) => {
-  await api(`/api/tasks/${id}`, "PATCH", { status });
-  toast("Status updated", true);
+const setStatus = guard(async (id, status, el) => {
+  if (el) el.disabled = true;
+  try {
+    await api(`/api/tasks/${id}`, "PATCH", { status });
+    toast(`Статус: ${STATUS_META[status].label}`, true);
+  } finally {
+    await loadTasks(); // карточка переезжает в нужную колонку (или возвращается при ошибке)
+  }
 });
 
-const deleteTask = guard(async (id) => {
-  await api(`/api/tasks/${id}`, "DELETE");
-  await loadTasks();
+const deleteTask = guard(async (id, btn) => {
+  await busy(btn, async () => {
+    await api(`/api/tasks/${id}`, "DELETE");
+    toast("Задача удалена", true);
+    await loadTasks();
+  });
 });
 
 // ---- Уведомления ----

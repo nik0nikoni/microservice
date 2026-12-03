@@ -72,7 +72,7 @@
   header { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-5); background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-sm); }
   header h1 { font-size: 17px; margin: 0; }
   main { padding: var(--space-5); max-width: 1240px; margin: 0 auto; }
-  .grid { display: grid; grid-template-columns: 260px 1fr 300px; gap: var(--space-4); align-items: start; }
+  .grid { display: grid; grid-template-columns: 280px 1fr 300px; gap: var(--space-4); align-items: start; }
   @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4); box-shadow: var(--shadow); }
   .card h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 var(--space-3); }
@@ -88,9 +88,6 @@
   .row input { margin: 0; }
   ul { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
   li { padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--space-2); display: flex; justify-content: space-between; gap: var(--space-2); align-items: center; background: var(--surface); }
-  li.proj { cursor: pointer; }
-  li.proj:hover { background: var(--surface-2); }
-  li.proj.active { border-color: var(--accent); background: var(--accent-soft); }
   li.task { align-items: flex-start; }
   li.note { flex-direction: column; align-items: flex-start; gap: 2px; cursor: pointer; }
   li.note.unread { border-left: 3px solid var(--accent); background: var(--accent-soft); }
@@ -128,6 +125,34 @@
   button.loading::after { content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--on-accent); border-right-color: transparent; animation: spin .7s linear infinite; }
   button.ghost.loading::after { border-color: var(--muted); border-right-color: transparent; }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---- Общие элементы ---- */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+  .card .card-head h2 { margin: 0; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; line-height: 1.6; white-space: nowrap; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+  .badge:empty { display: none; }
+  .badge-accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .inline-form { display: flex; gap: var(--space-2); }
+  .inline-form input { margin: 0; flex: 1; min-width: 0; }
+  .empty { flex-direction: column; justify-content: center; text-align: center; gap: 2px; padding: var(--space-5) var(--space-3); border-style: dashed; background: transparent; color: var(--muted); font-size: 13px; }
+  .empty b { color: var(--text); font-size: 14px; font-weight: 600; }
+  .empty-icon { font-size: 26px; line-height: 1; margin-bottom: var(--space-1); }
+
+  /* ---- Проекты ---- */
+  .proj-list > li { padding: 0; border: 0; background: none; display: block; }
+  .proj-list > li.empty { padding: var(--space-5) var(--space-3); border: 1px dashed var(--border); display: flex; }
+  button.proj { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); text-align: left; padding: 10px 12px; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  button.proj:hover { background: var(--surface-2); border-color: var(--border); }
+  button.proj.active { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  .proj-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .proj-meta { display: flex; align-items: center; gap: 6px; flex: none; font-size: 12px; color: var(--muted); }
+
+  /* ---- Участники ---- */
+  .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .chips > li.chip { margin: 0; padding: 3px 4px 3px 10px; border-radius: 999px; gap: 6px; font-size: 13px; background: var(--surface-2); }
+  .chips > li.chip.me { border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -171,14 +196,34 @@
 
   <!-- Приложение -->
   <section id="app" class="grid hidden">
-    <div class="card">
-      <h2>Projects</h2>
-      <ul id="projects"></ul>
-      <div class="row">
-        <input id="projectName" placeholder="New project name">
-        <button onclick="createProject()">+</button>
+    <aside class="side">
+      <div class="card">
+        <div class="card-head">
+          <h2>Проекты</h2>
+          <span id="projectCount" class="badge"></span>
+        </div>
+        <ul id="projects" class="proj-list"></ul>
+        <form class="inline-form" onsubmit="event.preventDefault(); createProject();">
+          <label for="projectName" class="sr-only">Название нового проекта</label>
+          <input id="projectName" placeholder="Новый проект" maxlength="100" autocomplete="off">
+          <button id="projectBtn" type="submit">Создать</button>
+        </form>
       </div>
-    </div>
+
+      <div id="membersCard" class="card hidden">
+        <div class="card-head">
+          <h2>Участники</h2>
+          <span id="memberCount" class="badge"></span>
+        </div>
+        <ul id="members" class="chips"></ul>
+        <form id="memberForm" class="inline-form" onsubmit="event.preventDefault(); addMember();">
+          <label for="memberId" class="sr-only">ID пользователя для добавления</label>
+          <input id="memberId" type="number" min="1" inputmode="numeric" placeholder="ID пользователя">
+          <button id="memberBtn" type="submit">Добавить</button>
+        </form>
+        <p id="memberHint" class="muted hidden">Добавлять участников может только владелец проекта.</p>
+      </div>
+    </aside>
 
     <div class="card">
       <h2 id="tasksTitle">Tasks</h2>
@@ -189,12 +234,6 @@
           <input id="taskTitle" placeholder="Task title">
           <input id="taskAssignee" placeholder="Assignee id" style="max-width:110px">
           <button onclick="createTask()">Add</button>
-        </div>
-        <h2>Members</h2>
-        <ul id="members"></ul>
-        <div class="row">
-          <input id="memberId" placeholder="User id to add">
-          <button onclick="addMember()">Add</button>
         </div>
       </div>
     </div>
@@ -211,7 +250,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const STATUSES = ["todo", "in_progress", "done"];
-const state = { token: null, user: null, projectId: null, timer: null };
+const state = { token: null, user: null, projectId: null, projects: [], timer: null };
 
 function toast(msg, ok = false) {
   const t = $("toast");
@@ -229,7 +268,8 @@ function guard(fn) {
 
 // Блокирует кнопку и показывает спиннер, пока идёт запрос
 async function busy(btn, fn) {
-  if (!btn || btn.disabled) return;
+  if (!btn) return fn();
+  if (btn.disabled) return;
   btn.disabled = true;
   btn.classList.add("loading");
   try { return await fn(); } finally { btn.disabled = false; btn.classList.remove("loading"); }
@@ -265,6 +305,7 @@ function setSession(token) {
   } else {
     state.user = null;
     state.projectId = null;
+    state.projects = [];
   }
   render();
 }
@@ -310,44 +351,82 @@ const doRegister = guard(async () => {
 });
 
 // ---- Проекты ----
+const currentProject = () => state.projects.find((p) => p.id === state.projectId);
+const isOwner = () => { const p = currentProject(); return !!p && p.owner_id === state.user.id; };
+
+// Показывает панель проекта или заглушку «выберите проект»
+function showProjectPane() {
+  const selected = !!state.projectId;
+  $("noProject").classList.toggle("hidden", selected);
+  $("projectPane").classList.toggle("hidden", !selected);
+  $("membersCard").classList.toggle("hidden", !selected);
+  const p = currentProject();
+  $("tasksTitle").textContent = selected ? "Задачи · " + (p ? p.name : "#" + state.projectId) : "Задачи";
+  $("memberForm").classList.toggle("hidden", !isOwner());
+  $("memberHint").classList.toggle("hidden", !selected || isOwner());
+}
+
 const loadProjects = guard(async () => {
   const list = await api("/api/projects");
-  $("projects").innerHTML = list.map((p) =>
-    `<li class="proj ${p.id === state.projectId ? "active" : ""}" onclick="selectProject(${p.id})">
-       <b>${esc(p.name)}</b><span class="muted">#${p.id}${p.owner_id === state.user.id ? " · owner" : ""}</span>
-     </li>`).join("") || '<li class="muted">No projects yet</li>';
+  state.projects = list;
+  $("projectCount").textContent = list.length || "";
+  $("projects").innerHTML = list.map((p) => {
+    const active = p.id === state.projectId;
+    return `<li>
+      <button type="button" class="proj ${active ? "active" : ""}" aria-current="${active}" onclick="selectProject(${Number(p.id)})">
+        <span class="proj-name">${esc(p.name)}</span>
+        <span class="proj-meta">#${Number(p.id)}${p.owner_id === state.user.id ? '<span class="badge badge-accent">владелец</span>' : ""}</span>
+      </button>
+    </li>`;
+  }).join("") || `<li class="empty">
+      <span class="empty-icon" aria-hidden="true">📁</span>
+      <b>Создайте первый проект</b>
+      <span>Введите название ниже и нажмите «Создать».</span>
+    </li>`;
+  showProjectPane();
 });
 
 const createProject = guard(async () => {
   const name = $("projectName").value.trim();
-  if (!name) return;
-  const p = await api("/api/projects", "POST", { name });
-  $("projectName").value = "";
-  await selectProject(p.id);
+  if (!name) { $("projectName").focus(); return; }
+  await busy($("projectBtn"), async () => {
+    const p = await api("/api/projects", "POST", { name });
+    $("projectName").value = "";
+    toast("Проект создан", true);
+    await selectProject(p.id);
+  });
 });
 
 const selectProject = guard(async (id) => {
   state.projectId = id;
-  $("noProject").classList.add("hidden");
-  $("projectPane").classList.remove("hidden");
-  $("tasksTitle").textContent = "Tasks · project #" + id;
+  showProjectPane();
   await Promise.all([loadProjects(), loadTasks(), loadMembers()]);
 });
 
 // ---- Участники ----
+const ROLE_LABELS = { owner: "владелец", member: "участник" };
+
 const loadMembers = guard(async () => {
   const list = await api(`/api/projects/${state.projectId}/members`);
-  $("members").innerHTML = list.map((m) =>
-    `<li><span>user #${m.user_id}</span><span class="muted">${esc(m.role)}</span></li>`).join("");
+  $("memberCount").textContent = list.length || "";
+  $("members").innerHTML = list.map((m) => {
+    const me = m.user_id === state.user.id;
+    return `<li class="chip ${me ? "me" : ""}">
+      <span>ID ${Number(m.user_id)}${me ? " · вы" : ""}</span>
+      <span class="badge ${m.role === "owner" ? "badge-accent" : ""}">${esc(ROLE_LABELS[m.role] || m.role)}</span>
+    </li>`;
+  }).join("");
 });
 
 const addMember = guard(async () => {
   const user_id = Number($("memberId").value);
-  if (!user_id) return;
-  await api(`/api/projects/${state.projectId}/members`, "POST", { user_id });
-  $("memberId").value = "";
-  toast("Member added", true);
-  await loadMembers();
+  if (!user_id) { $("memberId").focus(); return; }
+  await busy($("memberBtn"), async () => {
+    await api(`/api/projects/${state.projectId}/members`, "POST", { user_id });
+    $("memberId").value = "";
+    toast("Участник добавлен", true);
+    await loadMembers();
+  });
 });
 
 // ---- Задачи ----

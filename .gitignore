@@ -9,3 +9,6 @@ venv/
 .pixi/*
 !.pixi/config.toml
 k8s/secret.yaml
+
+AGENT_TASK_LAB3.md
+AGENT_REPORT_LAB3.md

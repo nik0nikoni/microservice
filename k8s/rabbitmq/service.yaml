@@ -1,0 +1,17 @@
+# Внутренний адрес rabbitmq:5672 для сервисов внутри кластера
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  namespace: taskmanager
+spec:
+  type: ClusterIP
+  selector:
+    app: rabbitmq
+  ports:
+    - name: amqp
+      port: 5672
+      targetPort: 5672
+    - name: management
+      port: 15672
+      targetPort: 15672

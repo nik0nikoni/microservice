@@ -1,0 +1,57 @@
+# Брокер сообщений RabbitMQ: task-service публикует события, notification-service их читает.
+# Тома нет (упрощение): при пересоздании пода очереди теряются,
+# сервисы заново объявляют обменник и очередь при подключении.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq
+  namespace: taskmanager
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # сначала удалить старый под, потом создать новый
+  selector:
+    matchLabels:
+      app: rabbitmq
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:3-management
+          ports:
+            - name: amqp            # протокол AMQP для сервисов
+              containerPort: 5672
+            - name: management      # веб-интерфейс администратора
+              containerPort: 15672
+          env:
+            # логин и пароль берутся из Secret app-secrets
+            - name: RABBITMQ_DEFAULT_USER
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: RABBITMQ_USER }
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: RABBITMQ_PASSWORD }
+          # готов принимать трафик, когда брокер отвечает на ping
+          readinessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 10      # по умолчанию 1с, команда не успевает
+          # жив ли процесс; если нет, Kubernetes перезапустит контейнер
+          livenessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "768Mi"

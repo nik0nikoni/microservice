@@ -72,7 +72,7 @@
   header { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-5); background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-sm); }
   header h1 { font-size: 17px; margin: 0; }
   main { padding: var(--space-5); max-width: 1240px; margin: 0 auto; }
-  .grid { display: grid; grid-template-columns: 280px 1fr 300px; gap: var(--space-4); align-items: start; }
+  .grid { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
   @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4); box-shadow: var(--shadow); }
   .card h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 var(--space-3); }
@@ -88,8 +88,6 @@
   .row input { margin: 0; }
   ul { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
   li { padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--space-2); display: flex; justify-content: space-between; gap: var(--space-2); align-items: center; background: var(--surface); }
-  li.note { flex-direction: column; align-items: flex-start; gap: 2px; cursor: pointer; }
-  li.note.unread { border-left: 3px solid var(--accent); background: var(--accent-soft); }
   .muted { color: var(--muted); font-size: 13px; }
   .hidden { display: none !important; }
   .toast { position: fixed; bottom: var(--space-5); left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: var(--radius); color: #fff; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: opacity .2s; }
@@ -182,6 +180,28 @@
   .task-card select { width: 100%; padding: 5px 8px; font-size: 13px; }
   button.icon-btn { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: transparent; border-color: transparent; color: var(--muted); }
   button.icon-btn:hover { background: var(--err-soft); border-color: transparent; color: var(--err); }
+
+  /* ---- Уведомления ---- */
+  .bell-wrap { position: relative; }
+  button.bell { position: relative; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+  button.bell[aria-expanded="true"] { background: var(--surface-2); color: var(--text); }
+  .bell-count { position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; border: 2px solid var(--surface); }
+  .notif-panel { position: absolute; right: 0; top: calc(100% + 8px); width: 380px; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); z-index: 20; overflow: hidden; }
+  .notif-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+  button.link-btn { background: none; border: 0; color: var(--accent); padding: 4px 6px; font-size: 13px; }
+  button.link-btn:hover { background: var(--accent-soft); }
+  button.link-btn:disabled { color: var(--muted); background: none; }
+  .notif-list { max-height: min(420px, 70vh); overflow-y: auto; margin: 0; padding: var(--space-2); }
+  .notif-list > li { padding: 0; border: 0; background: none; display: block; margin-bottom: 4px; }
+  .notif-list > li.empty { display: flex; padding: var(--space-5) var(--space-3); border: 0; }
+  .note { width: 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; border-radius: var(--radius); border: 1px solid transparent; background: transparent; color: var(--text); font-weight: 400; }
+  button.note { background: var(--accent-soft); }
+  button.note:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .note-dot { width: 8px; height: 8px; margin-top: 8px; flex: none; border-radius: 50%; }
+  button.note .note-dot { background: var(--accent); }
+  .note-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+  div.note .note-msg { color: var(--muted); }
+  .note-time { font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -193,6 +213,19 @@
     Task Manager
   </h1>
   <div id="whoami" class="row user-box hidden">
+    <div class="bell-wrap">
+      <button id="bellBtn" type="button" class="ghost bell" aria-label="Уведомления" aria-haspopup="true" aria-expanded="false" aria-controls="notifPanel" onclick="toggleNotifications()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span id="bellCount" class="bell-count hidden" aria-hidden="true"></span>
+      </button>
+      <div id="notifPanel" class="notif-panel hidden" role="dialog" aria-label="Уведомления">
+        <div class="notif-head">
+          <b>Уведомления</b>
+          <button id="readAllBtn" type="button" class="link-btn" onclick="markAllRead()">Отметить все прочитанными</button>
+        </div>
+        <ul id="notes" class="notif-list"></ul>
+      </div>
+    </div>
     <span id="avatar" class="avatar" aria-hidden="true"></span>
     <span class="who">
       <span id="who" class="who-email"></span>
@@ -275,11 +308,6 @@
         <div id="board" class="board"></div>
       </div>
     </section>
-
-    <div class="card">
-      <h2>Notifications</h2>
-      <ul id="notes"></ul>
-    </div>
   </section>
 </main>
 <div id="toast" class="toast"></div>
@@ -288,7 +316,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const STATUSES = ["todo", "in_progress", "done"];
-const state = { token: null, user: null, projectId: null, projects: [], timer: null };
+const state = { token: null, user: null, projectId: null, projects: [], notes: [], notesSig: null, lastNoteId: 0, timer: null };
 
 function toast(msg, ok = false) {
   const t = $("toast");
@@ -344,6 +372,10 @@ function setSession(token) {
     state.user = null;
     state.projectId = null;
     state.projects = [];
+    state.notes = [];
+    state.notesSig = null;
+    state.lastNoteId = 0;
+    closeNotifications();
   }
   render();
 }
@@ -555,18 +587,82 @@ const deleteTask = guard(async (id, btn) => {
 });
 
 // ---- Уведомления ----
+// Сервер отдаёт время в UTC без зоны, поэтому добавляем "Z"
+const noteTime = (s) => new Date(/Z|[+-]\d\d:\d\d$/.test(s) ? s : s + "Z")
+  .toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function renderNotifications(list) {
+  const unread = list.filter((n) => !n.is_read).length;
+  $("bellCount").textContent = unread > 9 ? "9+" : unread;
+  $("bellCount").classList.toggle("hidden", unread === 0);
+  $("bellBtn").setAttribute("aria-label", unread ? `Уведомления, непрочитанных: ${unread}` : "Уведомления");
+  $("readAllBtn").disabled = unread === 0;
+  $("notes").innerHTML = list.map((n) => {
+    const body = `<span class="note-dot" aria-hidden="true"></span>
+      <span class="note-body">
+        <span class="note-msg">${esc(n.message)}</span>
+        <span class="note-time">${esc(noteTime(n.created_at))}${n.is_read ? "" : " · нажмите, чтобы отметить прочитанным"}</span>
+      </span>`;
+    return n.is_read
+      ? `<li><div class="note">${body}</div></li>`
+      : `<li><button type="button" class="note" onclick="markRead(${Number(n.id)}, this)"><span class="sr-only">Непрочитанное: </span>${body}</button></li>`;
+  }).join("") || `<li class="empty">
+      <span class="empty-icon" aria-hidden="true">🔔</span>
+      <b>Уведомлений пока нет</b>
+      <span>Здесь появятся назначения и смены статусов задач.</span>
+    </li>`;
+}
+
 const loadNotifications = guard(async () => {
   const list = await api("/api/notifications");
-  $("notes").innerHTML = list.map((n) =>
-    `<li class="note ${n.is_read ? "" : "unread"}" onclick="markRead(${n.id})">
-       <span>${esc(n.message)}</span>
-       <span class="muted">${new Date(n.created_at + "Z").toLocaleTimeString()}${n.is_read ? "" : " · click to mark read"}</span>
-     </li>`).join("") || '<li class="muted">No notifications</li>';
+  if (!state.user) return; // пользователь вышел, пока шёл запрос
+  state.notes = list;
+  const sig = JSON.stringify(list.map((n) => [n.id, n.is_read]));
+  if (sig === state.notesSig) return; // ничего не изменилось: не трогаем DOM
+  const maxId = Math.max(0, ...list.map((n) => n.id));
+  const isNew = state.notesSig !== null && maxId > state.lastNoteId;
+  state.notesSig = sig;
+  state.lastNoteId = maxId;
+  renderNotifications(list);
+  if (isNew) {
+    // новое событие могло добавить нас в проект или назначить задачу
+    loadProjects();
+    if (state.projectId) loadTasks();
+  }
 });
 
-const markRead = guard(async (id) => {
-  await api(`/api/notifications/${id}/read`, "POST");
+const markRead = guard(async (id, btn) => {
+  await busy(btn, () => api(`/api/notifications/${id}/read`, "POST"));
   await loadNotifications();
+});
+
+const markAllRead = guard(async () => {
+  const ids = state.notes.filter((n) => !n.is_read).map((n) => n.id);
+  if (!ids.length) return;
+  await busy($("readAllBtn"), async () => {
+    for (const id of ids) await api(`/api/notifications/${id}/read`, "POST"); // по одному, последовательно
+  });
+  toast("Все уведомления прочитаны", true);
+  await loadNotifications();
+});
+
+function openNotifications() {
+  $("notifPanel").classList.remove("hidden");
+  $("bellBtn").setAttribute("aria-expanded", "true");
+}
+function closeNotifications() {
+  $("notifPanel").classList.add("hidden");
+  $("bellBtn").setAttribute("aria-expanded", "false");
+}
+function toggleNotifications() {
+  $("notifPanel").classList.contains("hidden") ? openNotifications() : closeNotifications();
+}
+// Закрытие панели кликом снаружи и клавишей Escape
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".bell-wrap")) closeNotifications();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("notifPanel").classList.contains("hidden")) { closeNotifications(); $("bellBtn").focus(); }
 });
 
 // ---- Старт ----

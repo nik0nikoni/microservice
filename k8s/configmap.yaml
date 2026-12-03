@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: taskmanager
+data:
+  AUTH_SERVICE_URL: "http://auth-service:8000"
+  USER_SERVICE_URL: "http://user-service:8000"
+  PROJECT_SERVICE_URL: "http://project-service:8000"
+  TASK_SERVICE_URL: "http://task-service:8000"
+  NOTIFICATION_SERVICE_URL: "http://notification-service:8000"
+  RATE_LIMIT_PER_MINUTE: "60"

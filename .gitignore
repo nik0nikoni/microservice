@@ -8,3 +8,4 @@ venv/
 # pixi environments
 .pixi/*
 !.pixi/config.toml
+k8s/secret.yaml

@@ -90,10 +90,28 @@
   li { padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--space-2); display: flex; justify-content: space-between; gap: var(--space-2); align-items: center; background: var(--surface); }
   .muted { color: var(--muted); font-size: 13px; }
   .hidden { display: none !important; }
-  .toast { position: fixed; bottom: var(--space-5); left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: var(--radius); color: #fff; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: opacity .2s; }
-  .toast.show { opacity: 1; }
+  /* ---- Тосты ---- */
+  .toasts { position: fixed; bottom: var(--space-5); left: 50%; transform: translateX(-50%); z-index: 50; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: max-content; max-width: calc(100vw - 24px); }
+  .toast { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; border-radius: var(--radius); color: #fff; font-size: 14px; box-shadow: var(--shadow-lg); animation: toast-in .2s ease-out; max-width: 100%; }
   .toast.ok { background: #15803d; }
   .toast.err { background: #c62828; }
+  .toast.leaving { opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+  .toast-icon { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .22); font-size: 12px; font-weight: 700; }
+  .toast-text { overflow-wrap: anywhere; }
+  button.toast-close { flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: transparent; border-color: transparent; color: #fff; font-size: 18px; line-height: 1; opacity: .8; }
+  button.toast-close:hover { background: rgba(255, 255, 255, .18); border-color: transparent; opacity: 1; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+
+  /* ---- Фокус и загрузка ---- */
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .toast button:focus-visible { outline-color: #fff; }
+  ul > li.loading-row, div.loading-row { display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-4); border: 0; background: none; color: var(--muted); font-size: 13px; }
+  .spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .7s linear infinite; }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+    .toast { animation: none; }
+    .spinner, button.loading::after { animation-duration: 2s; }
+  }
 
   /* ---- Шапка ---- */
   header.topbar { position: sticky; top: 0; z-index: 10; gap: var(--space-3); }
@@ -202,6 +220,23 @@
   .note-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
   div.note .note-msg { color: var(--muted); }
   .note-time { font-size: 12px; color: var(--muted); }
+
+  /* ---- Узкие экраны (до 360px) ---- */
+  @media (max-width: 600px) {
+    body { font-size: 14px; }
+    header.topbar { padding: var(--space-2) var(--space-3); }
+    main { padding: var(--space-3); }
+    .user-box { gap: var(--space-2); }
+    .avatar, .who-email { display: none; }
+    .auth { padding: var(--space-5); }
+    .auth-wrap { min-height: calc(100vh - 100px); }
+    .card { padding: var(--space-3); }
+    .task-form select, .task-form button { flex: 1 1 140px; }
+    .notif-panel { position: fixed; top: 60px; left: var(--space-3); right: var(--space-3); width: auto; max-width: none; }
+  }
+  @media (max-width: 420px) {
+    .brand-text { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -210,7 +245,7 @@
     <span class="logo" aria-hidden="true">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
     </span>
-    Task Manager
+    <span class="brand-text">Task Manager</span>
   </h1>
   <div id="whoami" class="row user-box hidden">
     <div class="bell-wrap">
@@ -310,7 +345,7 @@
     </section>
   </section>
 </main>
-<div id="toast" class="toast"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -318,12 +353,38 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const STATUSES = ["todo", "in_progress", "done"];
 const state = { token: null, user: null, projectId: null, projects: [], notes: [], notesSig: null, lastNoteId: 0, timer: null };
 
+const LOADING_LI = '<li class="loading-row"><span class="spinner" aria-hidden="true"></span>Загрузка…</li>';
+
+// Всплывающие сообщения: зелёные — успех, красные — ошибка. Одинаковые не дублируются.
 function toast(msg, ok = false) {
-  const t = $("toast");
-  t.textContent = msg;
-  t.className = "toast show " + (ok ? "ok" : "err");
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.className = "toast"), 3500);
+  const box = $("toasts");
+  const close = (t) => { t.classList.add("leaving"); setTimeout(() => t.remove(), 200); };
+  const arm = (t) => { clearTimeout(t.timer); t.timer = setTimeout(() => close(t), ok ? 3000 : 5000); };
+  const same = [...box.children].find((t) => t.dataset.msg === msg);
+  if (same) { arm(same); return; }
+  const t = document.createElement("div");
+  t.className = "toast " + (ok ? "ok" : "err");
+  t.dataset.msg = msg;
+  t.setAttribute("role", ok ? "status" : "alert");
+  t.innerHTML = `<span class="toast-icon" aria-hidden="true">${ok ? "✓" : "!"}</span><span class="toast-text"></span>
+    <button type="button" class="toast-close" aria-label="Закрыть сообщение">×</button>`;
+  t.querySelector(".toast-text").textContent = msg;
+  t.querySelector(".toast-close").onclick = () => close(t);
+  box.appendChild(t);
+  while (box.children.length > 3) box.firstElementChild.remove();
+  arm(t);
+}
+
+// Понятный текст ошибки из ответа сервера
+function errorText(res, data) {
+  if (res.status === 429) return "Слишком много запросов, подождите немного";
+  if (res.status >= 500) return `Сервис временно недоступен (${res.status})`;
+  const detail = data && data.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return "Проверьте данные: " + detail.map((d) => `${(d.loc || []).slice(-1)[0] || "поле"} — ${d.msg}`).join("; ");
+  }
+  return `Ошибка ${res.status}`;
 }
 
 function guard(fn) {
@@ -344,14 +405,16 @@ async function busy(btn, fn) {
 async function api(path, method = "GET", body) {
   const headers = { "Content-Type": "application/json" };
   if (state.token) headers.Authorization = "Bearer " + state.token;
-  const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  if (res.status === 401 && state.token) { logout(); throw new Error("Session expired, please log in again"); }
+  let res;
+  try {
+    res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  } catch (e) {
+    throw new Error("Нет связи с сервером");
+  }
+  if (res.status === 401 && state.token) { logout(); throw new Error("Сессия истекла, войдите снова"); }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const detail = data && data.detail;
-    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail || res.statusText));
-  }
+  if (!res.ok) throw new Error(errorText(res, data));
   return data;
 }
 
@@ -392,6 +455,8 @@ function render() {
   $("who").textContent = state.user.email || "user";
   $("whoId").textContent = `ваш ID: ${state.user.id}`;
   $("avatar").textContent = (state.user.email || "?")[0];
+  $("projects").innerHTML = LOADING_LI;
+  $("notes").innerHTML = LOADING_LI;
   loadProjects();
   loadNotifications();
   state.timer = setInterval(loadNotifications, 4000); // опрос уведомлений
@@ -468,6 +533,11 @@ const createProject = guard(async () => {
 });
 
 const selectProject = guard(async (id) => {
+  if (id !== state.projectId) {
+    // первая загрузка данных выбранного проекта
+    $("board").innerHTML = '<div class="loading-row"><span class="spinner" aria-hidden="true"></span>Загрузка задач…</div>';
+    $("members").innerHTML = LOADING_LI;
+  }
   state.projectId = id;
   showProjectPane();
   await Promise.all([loadProjects(), loadTasks(), loadMembers()]);

@@ -1,0 +1,57 @@
+# auth-service хранит данные в SQLite на томе auth-data.
+# Только 1 реплика: файл SQLite нельзя безопасно делить между подами.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: taskmanager
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # старый под отпускает том до старта нового
+  selector:
+    matchLabels:
+      app: auth-service
+  template:
+    metadata:
+      labels:
+        app: auth-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001    # appuser из Dockerfile
+        fsGroup: 10001      # даёт appuser право писать в том
+      containers:
+        - name: auth-service
+          image: auth-service:1.0
+          imagePullPolicy: IfNotPresent   # образ локальный, загружен в minikube
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DATABASE_URL
+              value: "sqlite:////app/data/auth.db"
+            - name: JWT_SECRET      # ключ подписи токенов
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: JWT_SECRET }
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+          livenessProbe:            # процесс жив? иначе перезапуск
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:           # готов принимать запросы? иначе убрать из Service
+            httpGet: { path: /ready, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "96Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: auth-data

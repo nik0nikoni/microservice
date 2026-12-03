@@ -1,0 +1,67 @@
+# task-service хранит данные в PostgreSQL и публикует события в RabbitMQ.
+# Своего состояния в поде нет, поэтому его можно масштабировать (2 реплики).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task-service
+  namespace: taskmanager
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: task-service
+  template:
+    metadata:
+      labels:
+        app: task-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001    # appuser из Dockerfile
+        fsGroup: 10001
+      containers:
+        - name: task-service
+          image: task-service:1.0
+          imagePullPolicy: IfNotPresent   # образ локальный, загружен в minikube
+          ports:
+            - containerPort: 8000
+          env:
+            # Порядок важен: $(VAR) подставляется, только если VAR объявлена выше
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: POSTGRES_USER }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: POSTGRES_PASSWORD }
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: POSTGRES_DB }
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: RABBITMQ_USER }
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: RABBITMQ_PASSWORD }
+            # строки подключения собираются из переменных выше
+            - name: DATABASE_URL
+              value: "postgresql+psycopg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)"
+            - name: RABBITMQ_URL
+              value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672/"
+            - name: PROJECT_SERVICE_URL   # адрес project-service из ConfigMap
+              valueFrom:
+                configMapKeyRef: { name: app-config, key: PROJECT_SERVICE_URL }
+          livenessProbe:            # процесс жив? иначе перезапуск
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:           # готов принимать запросы? иначе убрать из Service
+            httpGet: { path: /ready, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "96Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"

@@ -1,0 +1,64 @@
+# notification-service читает события из RabbitMQ и хранит уведомления в SQLite
+# на томе notifications-data. Только 1 реплика: SQLite нельзя делить между подами.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: taskmanager
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # старый под отпускает том до старта нового
+  selector:
+    matchLabels:
+      app: notification-service
+  template:
+    metadata:
+      labels:
+        app: notification-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001    # appuser из Dockerfile
+        fsGroup: 10001      # даёт appuser право писать в том
+      containers:
+        - name: notification-service
+          image: notification-service:1.0
+          imagePullPolicy: IfNotPresent   # образ локальный, загружен в minikube
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DATABASE_URL
+              value: "sqlite:////app/data/notifications.db"
+            # логин/пароль RabbitMQ из Secret, затем собираем из них URL;
+            # $(VAR) подставляется, только если VAR объявлена выше в списке
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: RABBITMQ_USER }
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: RABBITMQ_PASSWORD }
+            - name: RABBITMQ_URL
+              value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672/"
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+          livenessProbe:            # процесс жив? иначе перезапуск
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:           # готов принимать запросы? иначе убрать из Service
+            httpGet: { path: /ready, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "96Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: notifications-data

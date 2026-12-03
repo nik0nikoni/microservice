@@ -1,0 +1,13 @@
+# Внутренний адрес http://notification-service:8000 (используется в ConfigMap app-config)
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification-service
+  namespace: taskmanager
+spec:
+  type: ClusterIP
+  selector:
+    app: notification-service
+  ports:
+    - port: 8000
+      targetPort: 8000

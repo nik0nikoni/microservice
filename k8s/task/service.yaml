@@ -1,0 +1,13 @@
+# Внутренний адрес http://task-service:8000; распределяет запросы между репликами
+apiVersion: v1
+kind: Service
+metadata:
+  name: task-service
+  namespace: taskmanager
+spec:
+  type: ClusterIP
+  selector:
+    app: task-service
+  ports:
+    - port: 8000
+      targetPort: 8000

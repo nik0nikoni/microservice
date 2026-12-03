@@ -1,0 +1,11 @@
+# Диск для файла SQLite: данные переживают пересоздание пода
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: users-data
+  namespace: taskmanager
+spec:
+  accessModes: [ReadWriteOnce]   # том подключается к одному узлу
+  resources:
+    requests:
+      storage: 256Mi

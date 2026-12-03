@@ -1,0 +1,65 @@
+# gateway: единая точка входа, проверяет JWT, ограничивает частоту запросов
+# и проксирует их во внутренние сервисы.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: taskmanager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001    # appuser из Dockerfile
+        fsGroup: 10001
+      containers:
+        - name: gateway
+          image: gateway:1.0
+          imagePullPolicy: IfNotPresent   # образ локальный, загружен в minikube
+          ports:
+            - containerPort: 8000
+          env:
+            - name: JWT_SECRET      # тот же ключ, что у auth-service
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: JWT_SECRET }
+            # адреса сервисов и лимит запросов из ConfigMap
+            - name: AUTH_SERVICE_URL
+              valueFrom:
+                configMapKeyRef: { name: app-config, key: AUTH_SERVICE_URL }
+            - name: USER_SERVICE_URL
+              valueFrom:
+                configMapKeyRef: { name: app-config, key: USER_SERVICE_URL }
+            - name: PROJECT_SERVICE_URL
+              valueFrom:
+                configMapKeyRef: { name: app-config, key: PROJECT_SERVICE_URL }
+            - name: TASK_SERVICE_URL
+              valueFrom:
+                configMapKeyRef: { name: app-config, key: TASK_SERVICE_URL }
+            - name: NOTIFICATION_SERVICE_URL
+              valueFrom:
+                configMapKeyRef: { name: app-config, key: NOTIFICATION_SERVICE_URL }
+            - name: RATE_LIMIT_PER_MINUTE
+              valueFrom:
+                configMapKeyRef: { name: app-config, key: RATE_LIMIT_PER_MINUTE }
+          livenessProbe:            # процесс жив? иначе перезапуск
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:           # готов принимать запросы? иначе убрать из Service
+            httpGet: { path: /ready, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "96Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"

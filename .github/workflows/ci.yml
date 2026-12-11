@@ -99,3 +99,76 @@ jobs:
           tags: |
             ghcr.io/nik0nikoni/${{ matrix.service }}:latest
             ghcr.io/nik0nikoni/${{ matrix.service }}:${{ github.sha }}
+
+  # ===== Stage 3: deploy to Kubernetes (Minikube) =====
+  deploy:
+    name: Deploy to Minikube
+    needs: build-and-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      SERVICES: auth-service user-service project-service task-service notification-service gateway
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Start Minikube
+        uses: medyagh/setup-minikube@latest
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull images from GHCR and load into Minikube
+        run: |
+          for s in $SERVICES; do
+            docker pull ghcr.io/nik0nikoni/$s:${{ github.sha }}
+            docker tag ghcr.io/nik0nikoni/$s:${{ github.sha }} $s:1.0
+            minikube image load $s:1.0
+          done
+          minikube image ls | grep ":1.0"
+
+      - name: Create namespace and secret
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl create secret generic app-secrets -n taskmanager \
+            --from-literal=POSTGRES_USER=app \
+            --from-literal=POSTGRES_PASSWORD=$(openssl rand -hex 16) \
+            --from-literal=POSTGRES_DB=tasks \
+            --from-literal=RABBITMQ_USER=app \
+            --from-literal=RABBITMQ_PASSWORD=$(openssl rand -hex 16) \
+            --from-literal=JWT_SECRET=$(openssl rand -hex 32)
+
+      - name: Apply manifests
+        run: kubectl apply -R -f k8s/ -n taskmanager
+
+      - name: Wait for all deployments
+        run: |
+          for d in $(kubectl get deploy -n taskmanager -o name); do
+            kubectl rollout status $d -n taskmanager --timeout=300s
+          done
+          kubectl get pods,svc,deploy,pvc -n taskmanager
+
+      - name: Smoke test through gateway
+        run: |
+          kubectl port-forward svc/gateway 8080:8000 -n taskmanager &
+          sleep 5
+          curl -fs http://localhost:8080/health && echo
+          curl -fs http://localhost:8080/ready && echo
+          curl -fs -o /dev/null -w "UI: HTTP %{http_code}\n" http://localhost:8080/ui/
+
+      - name: Show pods and logs on failure
+        if: failure()
+        run: |
+          kubectl get pods -n taskmanager
+          kubectl describe pods -n taskmanager | tail -100
+          for d in $(kubectl get deploy -n taskmanager -o name); do
+            echo "===== $d ====="
+            kubectl logs $d -n taskmanager --tail 30 || true
+          done

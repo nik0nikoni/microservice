@@ -1,0 +1,56 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Tests (docker compose + pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create .env with test values
+        run: |
+          cat > .env <<EOF
+          POSTGRES_USER=app
+          POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          POSTGRES_DB=tasks
+          RABBITMQ_USER=app
+          RABBITMQ_PASSWORD=$(openssl rand -hex 16)
+          JWT_SECRET=$(openssl rand -hex 32)
+          RATE_LIMIT_PER_MINUTE=1000
+          EOF
+
+      - name: Start all services
+        run: docker compose up -d --build
+
+      - name: Wait for gateway
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fs http://localhost:8000/ready; then echo; echo "gateway ready"; exit 0; fi
+            sleep 3
+          done
+          echo "gateway not ready"; exit 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: pip install pytest httpx
+
+      - name: Run e2e tests
+        run: pytest -v
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail 100
+
+      - name: Stop services
+        if: always()
+        run: docker compose down -v

@@ -6,6 +6,7 @@ on:
   pull_request:
 
 jobs:
+  # ===== Этап 1: тесты =====
   test:
     name: Tests (docker compose + pytest)
     runs-on: ubuntu-latest
@@ -54,3 +55,27 @@ jobs:
       - name: Stop services
         if: always()
         run: docker compose down -v
+
+  # ===== Этап 2: сборка образов и публикация в GHCR =====
+  build-and-push:
+    name: Build & push ${{ matrix.service }}
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - service: auth-service
+            context: services/auth-service
+          - service: user-service
+            context: services/user-service
+          - service: project-service
+            context: services/project-service
+          - service: task-service
+            context: services/task-service
+          - service: notification-service
+            context: services/notification-service
+          - service:

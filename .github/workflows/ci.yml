@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  # ===== Этап 1: тесты =====
+  # ===== Stage 1: tests =====
   test:
     name: Tests (docker compose + pytest)
     runs-on: ubuntu-latest
@@ -56,7 +56,7 @@ jobs:
         if: always()
         run: docker compose down -v
 
-  # ===== Этап 2: сборка образов и публикация в GHCR =====
+  # ===== Stage 2: build images and push to GHCR =====
   build-and-push:
     name: Build & push ${{ matrix.service }}
     needs: test
@@ -78,4 +78,24 @@ jobs:
             context: services/task-service
           - service: notification-service
             context: services/notification-service
-          - service:
+          - service: gateway
+            context: gateway
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ghcr.io/nik0nikoni/${{ matrix.service }}:latest
+            ghcr.io/nik0nikoni/${{ matrix.service }}:${{ github.sha }}
